@@ -1,0 +1,257 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-clientsphere.local}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    logging: *default-logging
+    networks:
+      - edge
+      - internal
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      POSTGRES_DB: clientsphere
+    secrets:
+      - db_admin_password
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+      - ./infra/postgres-init.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clientsphere"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+    deploy:
+      resources:
+        limits: { cpus: "1.5", memory: 1536M }
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata_prod:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    networks:
+      - internal
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - internal
+
+  intelligence:
+    build:
+      context: ./py
+    restart: unless-stopped
+    environment:
+      SERVICE_TOKEN_FILE: /run/secrets/service_token
+    secrets:
+      - service_token
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ./api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_HOST: postgres
+      DATABASE_NAME: clientsphere
+      REDIS_URL: redis://redis:6379
+      PY_SERVICE_URL: http://intelligence:8000
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+      DB_ADMIN_PASSWORD_FILE: /run/secrets/db_admin_password
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      SERVICE_TOKEN_FILE: /run/secrets/service_token
+      CREDENTIALS_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      TELEPHONY_WEBHOOK_SECRET_FILE: /run/secrets/telephony_secret
+      WEBHOOK_OUTBOUND_SECRET_FILE: /run/secrets/outbound_webhook_secret
+    secrets:
+      - db_app_password
+      - db_admin_password
+      - jwt_secret
+      - service_token
+      - encryption_key
+      - telephony_secret
+      - outbound_webhook_secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      intelligence:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    networks:
+      - internal
+
+  worker:
+    build:
+      context: ./api
+    command: ["node", "dist/worker.js"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_HOST: postgres
+      DATABASE_NAME: clientsphere
+      REDIS_URL: redis://redis:6379
+      PY_SERVICE_URL: http://intelligence:8000
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      SERVICE_TOKEN_FILE: /run/secrets/service_token
+      CREDENTIALS_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      WEBHOOK_OUTBOUND_SECRET_FILE: /run/secrets/outbound_webhook_secret
+    secrets:
+      - db_app_password
+      - jwt_secret
+      - service_token
+      - encryption_key
+      - outbound_webhook_secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging: *default-logging
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+    networks:
+      - internal
+
+  web:
+    build:
+      context: ./web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: https://api.${DOMAIN:-clientsphere.local}/api/v1
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    networks:
+      - internal
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    logging: *default-logging
+    networks:
+      - internal
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD_FILE: /run/secrets/grafana_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    secrets:
+      - grafana_password
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    logging: *default-logging
+    networks:
+      - internal
+
+secrets:
+  db_app_password: { file: ./secrets/db_app_password }
+  db_admin_password: { file: ./secrets/db_admin_password }
+  jwt_secret: { file: ./secrets/jwt_secret }
+  service_token: { file: ./secrets/service_token }
+  encryption_key: { file: ./secrets/encryption_key }
+  telephony_secret: { file: ./secrets/telephony_secret }
+  outbound_webhook_secret: { file: ./secrets/outbound_webhook_secret }
+  grafana_password: { file: ./secrets/grafana_password }
+
+volumes:
+  pgdata_prod:
+  redisdata_prod:
+  caddy_data:
+  caddy_config:
+  promdata:
+  grafanadata:
+
+networks:
+  edge:
+    driver: bridge
+  internal:
+    driver: bridge
+    internal: true

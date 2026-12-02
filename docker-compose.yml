@@ -1,0 +1,196 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      POSTGRES_DB: clientsphere
+    secrets:
+      - db_admin_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres-init.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clientsphere"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1024M }
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    networks:
+      - internal
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8025/api/v1/info"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - internal
+
+  intelligence:
+    build:
+      context: ./py
+    restart: unless-stopped
+    environment:
+      SERVICE_TOKEN_FILE: /run/secrets/service_token
+    secrets:
+      - service_token
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ./api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_NAME: clientsphere
+      REDIS_URL: redis://redis:6379
+      PY_SERVICE_URL: http://intelligence:8000
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+      DB_ADMIN_PASSWORD_FILE: /run/secrets/db_admin_password
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      SERVICE_TOKEN_FILE: /run/secrets/service_token
+      CREDENTIALS_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      TELEPHONY_WEBHOOK_SECRET_FILE: /run/secrets/telephony_secret
+      WEBHOOK_OUTBOUND_SECRET_FILE: /run/secrets/outbound_webhook_secret
+    secrets:
+      - db_app_password
+      - db_admin_password
+      - jwt_secret
+      - service_token
+      - encryption_key
+      - telephony_secret
+      - outbound_webhook_secret
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      intelligence:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    networks:
+      - internal
+
+  worker:
+    build:
+      context: ./api
+    command: ["node", "dist/worker.js"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_NAME: clientsphere
+      REDIS_URL: redis://redis:6379
+      PY_SERVICE_URL: http://intelligence:8000
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      SERVICE_TOKEN_FILE: /run/secrets/service_token
+      CREDENTIALS_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      WEBHOOK_OUTBOUND_SECRET_FILE: /run/secrets/outbound_webhook_secret
+    secrets:
+      - db_app_password
+      - jwt_secret
+      - service_token
+      - encryption_key
+      - outbound_webhook_secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+    networks:
+      - internal
+
+  web:
+    build:
+      context: ./web
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    networks:
+      - internal
+
+secrets:
+  db_app_password: { file: ./secrets/db_app_password }
+  db_admin_password: { file: ./secrets/db_admin_password }
+  jwt_secret: { file: ./secrets/jwt_secret }
+  service_token: { file: ./secrets/service_token }
+  encryption_key: { file: ./secrets/encryption_key }
+  telephony_secret: { file: ./secrets/telephony_secret }
+  outbound_webhook_secret: { file: ./secrets/outbound_webhook_secret }
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  internal:
+    driver: bridge

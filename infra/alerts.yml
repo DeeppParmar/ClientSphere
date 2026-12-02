@@ -1,0 +1,23 @@
+groups:
+  - name: clientsphere-alerts
+    rules:
+      - alert: HighApi5xxRate
+        expr: sum(rate(clientsphere_http_requests_total{status=~"5.."}[5m])) > 0.05
+        for: 2m
+        labels: { severity: critical }
+      - alert: ApiReadinessDown
+        expr: up{job="clientsphere-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+      - alert: OutboxLagHigh
+        expr: clientsphere_outbox_pending > 100
+        for: 3m
+        labels: { severity: warning }
+      - alert: DeadLetterCountNonZero
+        expr: clientsphere_dead_letters_total > 0
+        for: 1m
+        labels: { severity: warning }
+      - alert: WorkerJobStale
+        expr: (time() - clientsphere_last_job_run_timestamp_seconds) > 600
+        for: 5m
+        labels: { severity: warning }

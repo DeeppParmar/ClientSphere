@@ -1,0 +1,42 @@
+{
+  "title": "ClientSphere API, Queue & Outbox Overview",
+  "uid": "clientsphere-ops",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP Request Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [{ "expr": "sum(rate(clientsphere_http_requests_total[1m])) by (route)" }]
+    },
+    {
+      "id": 2,
+      "title": "HTTP Latency p95 (s)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(clientsphere_http_request_duration_seconds_bucket[5m])) by (le))" }]
+    },
+    {
+      "id": 3,
+      "title": "5xx Error Rate & Dead Letters",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "sum(rate(clientsphere_http_requests_total{status=~\"5..\"}[5m]))" },
+        { "expr": "clientsphere_dead_letters_total" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Outbox Lag & Queue Depth",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        { "expr": "clientsphere_outbox_pending" },
+        { "expr": "clientsphere_outbox_lag_seconds" }
+      ]
+    }
+  ]
+}

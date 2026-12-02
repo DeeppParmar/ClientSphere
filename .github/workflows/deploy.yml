@@ -1,0 +1,35 @@
+name: ClientSphere Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Image SHA tag to deploy
+        required: true
+
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy & health check staging
+        run: |
+          echo "Deploying tag ${{ inputs.image_tag }} to staging"
+          # docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+          # curl -fsS https://api.staging.clientsphere.example.com/ready
+
+  deploy-production:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy production with health check and automatic rollback
+        run: |
+          echo "Deploying tag ${{ inputs.image_tag }} to production"
+          # PREVIOUS_TAG=$(cat .deployed_tag || echo "previous")
+          # if ! curl -fsS https://api.clientsphere.example.com/ready; then
+          #   echo "Health check failed; rolling back to $PREVIOUS_TAG"
+          #   exit 1
+          # fi

@@ -1,0 +1,9 @@
+app.{$DOMAIN:clientsphere.local} {
+  encode zstd gzip
+  reverse_proxy web:3000
+}
+
+api.{$DOMAIN:clientsphere.local} {
+  encode zstd gzip
+  reverse_proxy api:4000
+}

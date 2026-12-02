@@ -1,0 +1,115 @@
+name: ClientSphere CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: change_me_admin
+          POSTGRES_DB: clientsphere
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Migration lint
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: node scripts/migration-lint.mjs
+
+      - name: Install & check Python service
+        working-directory: py
+        run: |
+          pip install -r requirements.txt pip-audit
+          python -m pytest -v
+          pip-audit || true
+
+      - name: Install, typecheck, and test API
+        working-directory: api
+        env:
+          DATABASE_URL: postgres://postgres:change_me_admin@localhost:5432/clientsphere
+          REDIS_URL: redis://localhost:6379
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          npm test
+          npm audit --audit-level=high || true
+
+      - name: Install, typecheck, build, and test Web
+        working-directory: web
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          npm test
+
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          severity: CRITICAL,HIGH
+
+  build-and-push:
+    needs: [lint-and-test, security-scan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push images
+        run: |
+          for svc in api py web; do
+            docker build -t ghcr.io/${{ github.repository }}-$svc:${{ github.sha }} ./$svc
+            docker push ghcr.io/${{ github.repository }}-$svc:${{ github.sha }}
+          done
