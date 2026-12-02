@@ -1,0 +1,283 @@
+openapi: 3.0.3
+info:
+  title: ClientSphere Enterprise CRM API
+  version: 1.0.0
+  description: Multi-tenant CRM, Pipeline, Workflow Automation & Integrations API.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local API server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    captureKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string, example: VERSION_CONFLICT }
+            message: { type: string, example: Record was modified by another request }
+            requestId: { type: string, example: 8f31c6c2-5b20-41d5-9c9a-1234567890ab }
+            details: { type: object }
+    Lead:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        first_name: { type: string, example: Clara }
+        last_name: { type: string, example: Vance }
+        email: { type: string, example: clara.vance@acme.example.com }
+        phone: { type: string, example: "+14155551000" }
+        company_name: { type: string, example: Acme Cloud }
+        status: { type: string, enum: [new, contacted, qualified, converted, disqualified] }
+        score: { type: integer, example: 85 }
+        version: { type: integer, example: 1 }
+    Contact:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        first_name: { type: string, example: Henrik }
+        last_name: { type: string, example: Lindqvist }
+        email: { type: string, example: henrik@veridian.example.com }
+        phone: { type: string, example: "+14155551001" }
+        version: { type: integer, example: 1 }
+    Company:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Veridian BioLabs }
+        domain: { type: string, example: veridian.example.com }
+        industry: { type: string, example: Healthcare }
+        annual_revenue: { type: string, example: "4500000.00" }
+        version: { type: integer, example: 1 }
+    Opportunity:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, example: Veridian Global Rollout }
+        stage_id: { type: string, format: uuid }
+        amount: { type: string, example: "75000.00" }
+        close_date: { type: string, format: date, example: "2026-12-31" }
+        version: { type: integer, example: 1 }
+    Activity:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [task, call, email, meeting, note] }
+        subject: { type: string, example: Discovery qualification call }
+        status: { type: string, enum: [open, completed, cancelled] }
+        due_at: { type: string, format: date-time }
+    PaginatedMeta:
+      type: object
+      properties:
+        nextCursor: { type: string, nullable: true }
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      summary: Authenticate user and issue 15m JWT + httpOnly SameSite=Strict cs_refresh cookie
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: emea.rep1@clientsphere.local }
+                password: { type: string, example: ClientSphere!2026 }
+      responses:
+        "200": { description: Access token returned; cs_refresh cookie set (httpOnly, SameSite=Strict, Path=/api/v1/auth) }
+        "401":
+          description: Invalid credentials
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+  /auth/refresh:
+    post:
+      summary: Rotate cs_refresh cookie token (revokes family on reuse; requires X-CSRF-Refresh header)
+      security: []
+      parameters:
+        - { name: X-CSRF-Refresh, in: header, required: true, schema: { type: string, example: "1" } }
+      responses:
+        "200": { description: New in-memory access token returned and rotated cs_refresh cookie set }
+        "401": { description: Reuse detected, disabled user, or expired }
+        "403": { description: Missing X-CSRF-Refresh CSRF guard header }
+  /leads:
+    get:
+      summary: List visible leads (summary DTO whitelist only; excludes email/phone) with keyset pagination
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 25, maximum: 100 } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Keyset paginated leads }
+    post:
+      summary: Create lead with deduplication and Python scoring
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [firstName, lastName]
+              properties:
+                firstName: { type: string, example: Clara }
+                lastName: { type: string, example: Vance }
+                email: { type: string, example: clara.new@acme.example.com }
+                phone: { type: string, example: "+14155552671" }
+                companyName: { type: string, example: Acme Cloud }
+      responses:
+        "201": { description: Created lead }
+        "409": { description: Duplicate email/phone returning existingId }
+  /leads/{id}/convert:
+    post:
+      summary: Atomically convert lead into Contact, Company, and optional Opportunity
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Converted IDs }
+        "404": { description: Invisible or missing lead }
+        "409": { description: Already converted or Idempotency-Key body mismatch }
+  /contacts:
+    get:
+      summary: List visible contacts with keyset pagination
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Keyset paginated contacts }
+    post:
+      summary: Create contact (409 on duplicate email/phone)
+      responses:
+        "201": { description: Contact created }
+        "409": { description: Duplicate contact }
+  /contacts/{id}/companies/{companyId}/primary:
+    patch:
+      summary: Atomically switch primary company using pessimistic lock
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: companyId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated company links with exactly one primary }
+  /contacts/{id}/merge:
+    post:
+      summary: Merge duplicate contact into target contact inside one transaction
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Merged contact }
+  /companies:
+    get:
+      summary: List visible companies with keyset pagination
+      responses:
+        "200": { description: Paginated companies }
+    post:
+      summary: Create company
+      responses:
+        "201": { description: Company created }
+  /opportunities:
+    get:
+      summary: List visible opportunities
+      responses:
+        "200": { description: Paginated opportunities }
+    post:
+      summary: Create opportunity
+      responses:
+        "201": { description: Opportunity created }
+  /opportunities/kanban:
+    get:
+      summary: Pipeline Kanban board scoped strictly by visibleTo(user)
+      responses:
+        "200": { description: Columns with count and weighted total }
+  /opportunities/{id}/stage:
+    post:
+      summary: Transition opportunity stage via allowed transitions table
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Updated opportunity }
+        "403": { description: Manager required for reopen }
+        "409": { description: Optimistic version conflict returning details.currentVersion and details.current }
+        "428": { description: PRECONDITION_REQUIRED when If-Match header is missing }
+  /opportunities/{id}/collaborators:
+    post:
+      summary: Idempotently add collaborator to opportunity_team
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "201": { description: Collaborator list }
+  /activities:
+    get:
+      summary: List visible activities & tasks
+      responses:
+        "200": { description: Paginated activities }
+    post:
+      summary: Create activity (>=1 linked entity required; sends .ics if meeting invite requested & consented)
+      responses:
+        "201": { description: Activity created }
+  /imports/upload:
+    post:
+      summary: Upload UTF-8 CSV <=5 MB with file_hash dedup
+      responses:
+        "201": { description: Import job created }
+        "409": { description: Duplicate file hash }
+  /imports/{id}/dry-run:
+    post:
+      summary: Validate CSV rows via stateless Python service
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Row-level validation summary }
+  /imports/{id}/commit:
+    post:
+      summary: Commit validated import rows via chunked (500-row) idempotent worker
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Import summary }
+        "409": { description: Import already committed }
+  /automations:
+    get:
+      summary: List automation rules
+      responses:
+        "200": { description: Rules list }
+    post:
+      summary: Create automation rule
+      responses:
+        "201": { description: Rule created }
+  /automations/steps/{stepId}/replay:
+    post:
+      summary: Manually replay a failed/dead-lettered automation step
+      parameters: [{ name: stepId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Step replay status }
+  /capture/leads:
+    post:
+      summary: Public external lead capture endpoint with API key, consent, and external_id dedup
+      security: [{ captureKey: [] }]
+      responses:
+        "201": { description: Lead and consent stored }
+        "401": { description: Missing or invalid API key }
+  /webhooks/telephony:
+    post:
+      summary: Signed mock telephony webhook (HMAC + 300s timestamp tolerance + provider_event_id idempotency)
+      security: []
+      responses:
+        "201": { description: Call activity created }
+        "401": { description: Invalid signature or expired timestamp }
+  /search:
+    get:
+      summary: Ctrl+K global search across visible CRM records
+      parameters: [{ name: q, in: query, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: Grouped matching visible records }

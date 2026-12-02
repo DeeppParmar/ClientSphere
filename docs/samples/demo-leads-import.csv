@@ -1,0 +1,9 @@
+first_name,last_name,email,phone,company_name,job_title,source
+Maya,Lin,maya.lin@meridiancloud.example.com,+14155550112,Meridian Cloud,VP Engineering,webinar
+Jonas,Berg,jonas.berg@nordicgrid.example.com,(415) 555-0148,Nordic Grid,Head of Operations,conference
+Elena,Vargas,elena.vargas@solarisbio.example.com,+14155550177,Solaris Bio,Director of IT,inbound
+Devon,Brooks,devon.brooks@apexfreight.example.com,+14155550184,Apex Freight,Procurement Lead,partner
+Priya,Kapoor,priya.kapoor@brightpath.example.com,+14155550193,BrightPath AI,Chief of Staff,referral
+BadEmail,Row,not-a-valid-email,+14155550199,Invalid Mail Co,Analyst,csv_import
+Duplicate,Email,maya.lin@meridiancloud.example.com,+14155550166,Meridian Cloud,Sales Ops,csv_import
+MissingLast,,missing.last@example.com,+14155550155,Missing Name Co,Manager,csv_import

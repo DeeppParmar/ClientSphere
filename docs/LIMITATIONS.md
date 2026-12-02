@@ -1,0 +1,6 @@
+# Known Limitations & Sandbox Boundaries
+
+1. **Synthetic Data & MOCK Telephony / Email Sandbox**: All seeded organizations, contacts, companies, deals, and activities use purely synthetic names. Email and `.ics` invites route to Mailpit SMTP (or in-process buffer in local mode), and telephony is a **MOCK** module inside `api` (no live PSTN carrier) signed with HMAC webhooks (`[MOCK]` badges in UI and API responses).
+2. **Docker Desktop Not Installed on Host Workstation**: Docker Desktop is not installed on this Windows machine, so live execution here ran directly in Node 22 + Python 3.13 + PGlite (`pglite://./.local-pglite`) with an in-process job dispatcher instead of Postgres 16 + Redis 7 containers and Playwright browsers. Production, staging, and `.github/workflows/ci.yml` target real Postgres 16 (`clientsphere_app` `NOBYPASSRLS`) and Redis 7 + BullMQ via `docker compose`.
+3. **Vitest Windows Path Traversal**: On Windows hosts with restricted junctions at `C:\`, esbuild fails traversing upward during `vitest run`; `api/src/tests/local-runner.ts` and `web/src/components/local-ui-check.tsx` execute the exact shared test suites via `tsx`, while Linux CI runs `vitest run`.
+4. **Scope Exclusions**: Per project brief, marketing campaigns, quotes/invoices, live chat, AI assistants, and native mobile apps are excluded.
