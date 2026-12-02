@@ -1,0 +1,30 @@
+{
+  "parse_csv": {
+    "request": {
+      "csv_text": "first_name,last_name,email,phone,company_name,job_title\nClara,Vance,CLARA@ACME.IO,(415) 555-2671,Acme Cloud,VP Sales\n",
+      "default_region": "US"
+    },
+    "expected_output": {
+      "valid_count": 1,
+      "error_count": 0,
+      "normalized_email": "clara@acme.io",
+      "normalized_phone": "+14155552671"
+    }
+  },
+  "forecast": {
+    "request": {
+      "as_of": "2026-12-01",
+      "stages": [
+        {"id": "s3", "name": "Proposal", "position": 3, "probability": 50, "is_closed_won": false, "is_closed_lost": false}
+      ],
+      "opportunities": [
+        {"id": "o1", "stage_id": "s3", "amount": "40000.00", "close_date": "2026-12-20", "created_at": "2026-11-01", "is_archived": false}
+      ]
+    },
+    "expected_output": {
+      "total_weighted": "20000.00",
+      "total_best_case": "40000.00",
+      "total_worst_case": "10000.00"
+    }
+  }
+}

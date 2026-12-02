@@ -1,0 +1,46 @@
+{
+  "request": {
+    "as_of": "2026-12-01",
+    "period_granularity": "quarter",
+    "best_case_min_prob": 20,
+    "worst_case_min_prob": 70,
+    "stages": [
+      {"id": "s1", "name": "Qualification", "position": 1, "probability": 10, "is_closed_won": false, "is_closed_lost": false},
+      {"id": "s2", "name": "Proposal", "position": 2, "probability": 50, "is_closed_won": false, "is_closed_lost": false},
+      {"id": "s3", "name": "Negotiation", "position": 3, "probability": 75, "is_closed_won": false, "is_closed_lost": false},
+      {"id": "s4", "name": "Closed Won", "position": 4, "probability": 100, "is_closed_won": true, "is_closed_lost": false},
+      {"id": "s5", "name": "Closed Lost", "position": 5, "probability": 0, "is_closed_won": false, "is_closed_lost": true}
+    ],
+    "opportunities": [
+      {"id": "o1", "stage_id": "s2", "amount": "10000.00", "close_date": "2026-12-15", "created_at": "2026-11-01", "is_archived": false},
+      {"id": "o2", "stage_id": "s3", "amount": "20000.00", "close_date": "2026-12-20", "created_at": "2026-11-01", "is_archived": false},
+      {"id": "o3", "stage_id": "s4", "amount": "40000.00", "close_date": "2026-11-21", "created_at": "2026-11-01", "closed_at": "2026-11-21", "is_archived": false},
+      {"id": "o4", "stage_id": "s5", "amount": "90000.00", "close_date": "2026-12-15", "created_at": "2026-11-01", "is_archived": false},
+      {"id": "o5", "stage_id": "s2", "amount": "99999.00", "close_date": "2026-12-15", "created_at": "2026-11-01", "is_archived": true}
+    ],
+    "stage_history": [
+      {"opportunity_id": "o1", "from_stage_id": "s1", "to_stage_id": "s2", "changed_at": "2026-11-10"},
+      {"opportunity_id": "o2", "from_stage_id": "s1", "to_stage_id": "s2", "changed_at": "2026-11-11"},
+      {"opportunity_id": "o2", "from_stage_id": "s2", "to_stage_id": "s3", "changed_at": "2026-11-15"},
+      {"opportunity_id": "o3", "from_stage_id": "s1", "to_stage_id": "s4", "changed_at": "2026-11-21"}
+    ]
+  },
+  "expected_forecast": {
+    "included_opportunities": 3,
+    "total_weighted": "60000.00",
+    "total_best_case": "70000.00",
+    "total_worst_case": "60000.00",
+    "period_key": "2026-Q4"
+  },
+  "expected_velocity": {
+    "status": "ok",
+    "open_count": 2,
+    "won_count": 1,
+    "lost_count": 1,
+    "win_rate_pct": "50.00",
+    "avg_deal_size": "40000.00",
+    "avg_sales_cycle_days": "20.00",
+    "daily_sales_velocity": "2000.00",
+    "monthly_sales_velocity": "60000.00"
+  }
+}
