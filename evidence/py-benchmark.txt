@@ -1,0 +1,4 @@
+=== ClientSphere Python Service Benchmark ===
+20k Lead Scoring:             666.8 ms (20000 scored)
+250x20k Fuzzy Dup (blocking): 38340.3 ms (2695019 matches, 1250 blocks)
+50k Opp Forecast + Velocity:  390.0 ms (included=41667, weighted=$1083292083.85, monthly_vel=$833350000.00)

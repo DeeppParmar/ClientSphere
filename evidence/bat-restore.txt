@@ -1,0 +1,3 @@
+SHA-256 checksum verified: 407f33783019382f98d2f4873ce3fcc235f94cd603471b94194f6cc968775c2b
+Decrypted backup payload length: 119 bytes
+Verify query OK: {"timestamp":"2026-12-02T13:39:16.161Z","counts":{"orgs":2,"users":11,"contacts":151,"leads":109,"opportunities":81}}

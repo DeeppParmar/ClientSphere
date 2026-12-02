@@ -1,0 +1,12 @@
+
+=== ClientSphere Preflight Check Table ===
+
+Check                      Status Detail
+-----                      ------ ------
+API TypeScript lint        PASS   tsc --noEmit
+API Security & CRM suite   PASS   6 test groups (auth, access-matrix, tenant/RLS, merge/409, pipeline, imports/webhook…
+Intelligence pytest suite  PASS   8/8 deterministic tests
+Web TypeScript + UI checks PASS   next tsc + StatusChip/EmptyState/formatMoney
+Migration CHECKSUMS lint   PASS   db/migrations/CHECKSUMS verified
+Capstone 12-item check     PASS   scripts/capstone.ts
+

@@ -1,0 +1,9 @@
+ok 1 Login screen renders with sandbox badge & human role selector
+ok 2 Sales Overview dashboard renders KPIs, AreaChart Revenue Forecast, and Pipeline Conversion
+ok 3 Leads table renders visible records with field policy formatting
+ok 4 Deals Kanban board renders stage columns and deal cards
+ok 5 Global "/" search shortcut returns visible grouped records
+ok 6 Marketing role sees tailored Marketing Overview and cannot access Deals or Admin
+ok 7 Admin portal verified + logout from /settings resets to / on non-admin login & direct /settings blocked
+Console/page errors: 0
+7 passed (8.5s)
